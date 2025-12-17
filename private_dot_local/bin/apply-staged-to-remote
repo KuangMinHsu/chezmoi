@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# apply-staged-to-remote
+# desc: apply staged git changes to a remote repository via ssh
+# usage: apply-staged-to-remote user@host [/remote/repo/path]
+
+set -euo pipefail
+
+REMOTE="${1:-}"
+REMOTE_PATH="${2:-/code/developer/git}"
+
+if [[ -z "$REMOTE" ]]; then
+  echo "usage: apply-staged-to-remote user@host [/remote/repo/path]"
+  exit 1
+fi
+
+# ensure we're inside a git repo
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+  echo "[error] not inside a git repository"
+  exit 1
+fi
+
+# ensure there are staged changes
+if git diff --cached --quiet; then
+  echo "[info] no staged changes to apply"
+  exit 0
+fi
+
+PATCH="$(mktemp /tmp/apply-staged-XXXX.patch)"
+
+cleanup() {
+  rm -f "$PATCH"
+}
+trap cleanup EXIT
+
+echo "[info] creating patch from staged changes"
+git diff --cached > "$PATCH"
+
+echo "[info] sending patch to $REMOTE"
+scp "$PATCH" "$REMOTE:/tmp/apply-staged.patch"
+
+echo "[info] applying patch on remote"
+ssh "$REMOTE" <<EOF
+  set -e
+  cd "$REMOTE_PATH"
+  git apply /tmp/apply-staged.patch
+  rm -f /tmp/apply-staged.patch
+EOF
+
+echo "[done] staged changes applied to $REMOTE:$REMOTE_PATH"

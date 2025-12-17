@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+
+APP="$1"
+APPDIR="$HOME/Applications"
+DESKTOPDIR="$HOME/.local/share/applications"
+
+# Extract AppImage .desktop and icon
+TMPDIR=$(mktemp -d)
+"$APP" --appimage-extract > /dev/null 2>&1
+
+if [ -d squashfs-root ]; then
+    cp "squashfs-root/*.desktop" "$TMPDIR/" 2>/dev/null
+    cp -r squashfs-root/usr/share/icons "$TMPDIR/" 2>/dev/null
+    cp -r squashfs-root/*.png "$TMPDIR/" 2>/dev/null
+    cp -r squashfs-root/*.svg "$TMPDIR/" 2>/dev/null
+    rm -rf squashfs-root
+fi
+
+# Move AppImage into ~/Applications
+mv "$APP" "$APPDIR/"
+
+# Fix .desktop file
+DESKTOPFILE=$(ls "$TMPDIR"/*.desktop 2>/dev/null | head -n1)
+if [ -n "$DESKTOPFILE" ]; then
+    BASENAME=$(basename "$APP")
+    sed -i "s|Exec=.*|Exec=$APPDIR/$BASENAME|" "$DESKTOPFILE"
+    sed -i "s|Icon=.*|Icon=$APPDIR/$BASENAME|" "$DESKTOPFILE"
+    cp "$DESKTOPFILE" "$DESKTOPDIR/"
+fi
+
+rm -rf "$TMPDIR"
+update-desktop-database ~/.local/share/applications/ > /dev/null 2>&1
